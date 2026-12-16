@@ -19,6 +19,8 @@
   <meta name="application-name" content="Lista Spesa" />
 
   <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Libreria generazione QR Code vettoriale/canvas ad alta precisione -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
@@ -45,6 +47,12 @@
     .no-scrollbar {
       -ms-overflow-style: none;
       scrollbar-width: none;
+    }
+    #qrcode-container img,
+    #qrcode-container canvas {
+      margin: 0 auto;
+      display: block;
+      border-radius: 4px;
     }
   </style>
 </head>
@@ -93,6 +101,142 @@
     </div>
   </div>
 
+  <!-- MODALE TESSERA SUPERMERCATO (LIDL PLUS CON QR CODE) -->
+  <div id="card-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/75 backdrop-blur-xs">
+    <div class="bg-white max-w-md w-full rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+      <!-- Intestazione -->
+      <div class="bg-[#0050AA] px-6 py-4 text-white flex items-center justify-between">
+        <div>
+          <p class="text-[10px] font-bold uppercase tracking-[0.2em] text-[#FFF000]">Carta Fedeltà Digitale</p>
+          <h3 class="text-lg font-extrabold">Tessera Supermercato</h3>
+        </div>
+        <button type="button" onclick="closeCardModal()" class="text-white/80 hover:text-white text-lg font-bold px-2 py-1 cursor-pointer">✕</button>
+      </div>
+      <div class="h-1.5 w-full bg-[#FFF000]"></div>
+
+      <div class="p-5 sm:p-6 space-y-5">
+        <!-- VISTA TESSERA SALVATA (QR CODE PER SCANSIONE ALLA CASSA) -->
+        <div id="card-display-view" class="hidden space-y-4">
+          <div class="rounded-xl bg-gradient-to-br from-[#0050AA] via-[#00428C] to-[#002D63] p-5 text-white shadow-lg border-2 border-[#FFF000] relative overflow-hidden">
+            <div class="flex items-center justify-between mb-4">
+              <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-full bg-[#FFF000] border-2 border-[#E60A14] flex items-center justify-center shrink-0">
+                  <span class="text-[#0050AA] font-black text-[8px] tracking-tighter leading-none">
+                    LI<span class="inline-block -rotate-12 text-[#E60A14]">D</span>L
+                  </span>
+                </div>
+                <div>
+                  <span class="block text-sm font-black tracking-tight leading-none">LIDL PLUS</span>
+                  <span class="text-[10px] font-bold text-[#FFF000] uppercase tracking-wider">Tessera Famiglia</span>
+                </div>
+              </div>
+              <span class="text-[10px] font-extrabold bg-white/15 px-2.5 py-1 rounded-full uppercase tracking-wider">
+                Pronta alla cassa
+              </span>
+            </div>
+
+            <!-- Box bianco ad alto contrasto con QR Code per lettore ottico cassa -->
+            <div class="bg-white rounded-xl p-5 text-center shadow-inner">
+              <div id="qrcode-container" class="flex justify-center items-center min-h-[190px]">
+                <!-- QR Code generato automaticamente -->
+              </div>
+              <p id="card-number-formatted" class="mt-3 text-base sm:text-lg font-black tracking-[0.16em] text-slate-900 select-all">
+                0000 0000 0000
+              </p>
+            </div>
+
+            <div class="mt-3.5 flex items-center justify-between text-xs">
+              <div>
+                <span class="block text-[9px] uppercase tracking-wider text-sky-200 font-bold">Intestatario</span>
+                <span id="card-holder-display" class="font-extrabold text-white">Famiglia</span>
+              </div>
+              <span class="text-[10px] text-sky-200 font-semibold">Avvicina il QR Code allo scanner</span>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between gap-2 pt-1">
+            <button
+              type="button"
+              onclick="toggleCardEditMode(true)"
+              class="flex-1 py-2.5 px-3 rounded-lg border-2 border-slate-200 text-xs font-bold text-slate-700 hover:border-[#0050AA] hover:text-[#0050AA] transition cursor-pointer"
+            >
+              Modifica dati tessera
+            </button>
+            <button
+              type="button"
+              onclick="closeCardModal()"
+              class="flex-1 py-2.5 px-3 rounded-lg bg-[#0050AA] hover:bg-[#003878] text-white text-xs font-extrabold transition cursor-pointer"
+            >
+              Chiudi
+            </button>
+          </div>
+        </div>
+
+        <!-- MODULO INSERIMENTO / MODIFICA TESSERA -->
+        <form id="loyalty-card-form" class="space-y-4">
+          <div class="bg-blue-50 border border-blue-200 rounded-lg p-3 text-xs text-slate-700">
+            <p class="font-bold text-[#0050AA]">Salva la tua tessera Lidl Plus</p>
+            <p class="mt-0.5 text-slate-600">Inserisci il codice della tua carta: verrà generato automaticamente il <strong>QR Code</strong> scansionabile alle casse.</p>
+          </div>
+
+          <div>
+            <label for="card-number-input" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+              Codice Tessera / Numero Cliente <span class="text-[#E60A14]">*</span>
+            </label>
+            <input
+              type="text"
+              id="card-number-input"
+              required
+              placeholder="Es. 7700123456789012"
+              autocomplete="off"
+              class="w-full px-3.5 py-2.5 text-base font-bold tracking-wider rounded-lg border-2 border-slate-200 focus:outline-none focus:border-[#0050AA]"
+            />
+          </div>
+
+          <div>
+            <label for="card-holder-input" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+              Intestatario / Etichetta (opzionale)
+            </label>
+            <input
+              type="text"
+              id="card-holder-input"
+              placeholder="Es. Famiglia Rossi"
+              autocomplete="off"
+              class="w-full px-3.5 py-2.5 text-sm font-medium rounded-lg border-2 border-slate-200 focus:outline-none focus:border-[#0050AA]"
+            />
+          </div>
+
+          <div class="flex gap-2.5 pt-3 border-t border-slate-100">
+            <button
+              type="button"
+              id="cancel-card-edit-btn"
+              onclick="cancelCardEdit()"
+              class="flex-1 py-2.5 rounded-lg border-2 border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+            >
+              Annulla
+            </button>
+            <button
+              type="submit"
+              class="flex-1 py-2.5 rounded-lg bg-[#0050AA] hover:bg-[#003878] text-white text-xs font-extrabold cursor-pointer"
+            >
+              Salva Tessera
+            </button>
+          </div>
+
+          <div id="delete-card-wrapper" class="hidden pt-1 text-center">
+            <button
+              type="button"
+              onclick="deleteLoyaltyCard()"
+              class="text-[11px] font-bold text-[#E60A14] hover:underline cursor-pointer"
+            >
+              Rimuovi tessera salvata
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
   <!-- APPLICAZIONE PRINCIPALE -->
   <div id="app-screen" class="min-h-screen flex flex-col">
 
@@ -130,6 +274,21 @@
         </div>
 
         <div class="flex items-center gap-2">
+          <!-- BOTTONE TESSERA SUPERMERCATO -->
+          <button
+            type="button"
+            onclick="openCardModal()"
+            id="loyalty-card-btn"
+            title="Apri Tessera Supermercato"
+            class="text-xs font-extrabold text-white bg-white/15 hover:bg-white/25 border border-white/30 px-3 py-2.5 rounded-lg transition cursor-pointer inline-flex items-center gap-1.5"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-[#FFF000]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" />
+            </svg>
+            <span>Tessera</span>
+            <span id="card-active-dot" class="hidden w-2 h-2 rounded-full bg-emerald-400"></span>
+          </button>
+
           <button
             type="button"
             onclick="forceRefreshApp()"
@@ -150,7 +309,8 @@
             <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
               <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
             </svg>
-            <span>Condividi Lista</span>
+            <span class="hidden sm:inline">Condividi Lista</span>
+            <span class="sm:hidden">Condividi</span>
           </button>
         </div>
       </div>
@@ -411,12 +571,12 @@
     </footer>
   </div>
 
-  <!-- SCRIPT PWA (ICONA PNG STILE LIDL PER IPHONE/ANDROID) + FIREBASE REALTIME -->
+  <!-- SCRIPT PWA (ICONA PNG STILE LIDL PER IPHONE/ANDROID) + FIREBASE REALTIME + TESSERA QR -->
   <script type="module">
     // =========================================================================
     // 0. VERSIONE APP E ID ARCHIVIO FAMIGLIA
     // =========================================================================
-    const APP_VERSION = "7.1.0";
+    const APP_VERSION = "7.3.0";
     const SHARED_DOC_ID = "spesa_casa";
 
     (function checkAppVersion() {
@@ -626,6 +786,7 @@
     };
 
     let items = [];
+    let loyaltyCard = null;
     let activeAisleFilter = "all";
     let quickAisleFilter = "all";
     let useFirebase = false;
@@ -636,8 +797,15 @@
       const cached = localStorage.getItem('spesa_items_cache');
       if (cached) {
         items = JSON.parse(cached);
-        window.renderAll();
       }
+
+      const cachedCard = localStorage.getItem('spesa_loyalty_card_cache');
+      if (cachedCard) {
+        loyaltyCard = JSON.parse(cachedCard);
+      }
+
+      updateCardIndicator();
+      window.renderAll();
 
       try {
         const { initializeApp } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js");
@@ -650,11 +818,21 @@
 
         onSnapshot(doc(db, "spesa", SHARED_DOC_ID), { includeMetadataChanges: true }, (docSnap) => {
           if (docSnap.exists()) {
-            items = docSnap.data().items || [];
+            const data = docSnap.data();
+            items = data.items || [];
+            if (data.loyaltyCard !== undefined) {
+              loyaltyCard = data.loyaltyCard;
+              if (loyaltyCard) {
+                localStorage.setItem('spesa_loyalty_card_cache', JSON.stringify(loyaltyCard));
+              } else {
+                localStorage.removeItem('spesa_loyalty_card_cache');
+              }
+            }
           } else {
             items = [];
           }
           localStorage.setItem('spesa_items_cache', JSON.stringify(items));
+          updateCardIndicator();
           window.renderAll();
         });
         return;
@@ -665,12 +843,19 @@
 
     async function saveItems() {
       localStorage.setItem('spesa_items_cache', JSON.stringify(items));
+      if (loyaltyCard) {
+        localStorage.setItem('spesa_loyalty_card_cache', JSON.stringify(loyaltyCard));
+      } else {
+        localStorage.removeItem('spesa_loyalty_card_cache');
+      }
+      updateCardIndicator();
       window.renderAll();
 
       if (useFirebase && db && firestoreFns) {
         setSyncIndicator("Sincronizzazione in corso...");
         await firestoreFns.setDoc(firestoreFns.doc(db, "spesa", firestoreFns.docId), {
           items: items,
+          loyaltyCard: loyaltyCard || null,
           updatedAt: Date.now()
         });
         setSyncIndicator("Sincronizzazione cloud attiva in tempo reale");
@@ -688,6 +873,119 @@
       const url = new URL(window.location.href);
       url.searchParams.set('v', Date.now().toString());
       window.location.replace(url.toString());
+    };
+
+    // =========================================================================
+    // 3B. GESTIONE TESSERA FEDELTÀ & GENERATORE QR CODE AD ALTA PRECISIONE
+    // =========================================================================
+    function formatCardNumber(raw) {
+      const clean = String(raw || "").replace(/\s+/g, "");
+      return clean.replace(/(.{4})/g, "$1 ").trim();
+    }
+
+    function updateCardIndicator() {
+      const dot = document.getElementById('card-active-dot');
+      if (!dot) return;
+      if (loyaltyCard && loyaltyCard.number) {
+        dot.classList.remove('hidden');
+      } else {
+        dot.classList.add('hidden');
+      }
+    }
+
+    window.openCardModal = function() {
+      const modal = document.getElementById('card-modal');
+      modal.classList.remove('hidden');
+
+      if (loyaltyCard && loyaltyCard.number) {
+        renderSavedCardView();
+        window.toggleCardEditMode(false);
+      } else {
+        document.getElementById('card-number-input').value = '';
+        document.getElementById('card-holder-input').value = '';
+        window.toggleCardEditMode(true);
+      }
+    };
+
+    window.closeCardModal = function() {
+      document.getElementById('card-modal').classList.add('hidden');
+    };
+
+    window.toggleCardEditMode = function(isEditing) {
+      const displayView = document.getElementById('card-display-view');
+      const formView = document.getElementById('loyalty-card-form');
+      const deleteWrapper = document.getElementById('delete-card-wrapper');
+
+      if (isEditing) {
+        displayView.classList.add('hidden');
+        formView.classList.remove('hidden');
+        if (loyaltyCard && loyaltyCard.number) {
+          document.getElementById('card-number-input').value = loyaltyCard.number;
+          document.getElementById('card-holder-input').value = loyaltyCard.holder || '';
+          deleteWrapper.classList.remove('hidden');
+        } else {
+          deleteWrapper.classList.add('hidden');
+        }
+      } else {
+        formView.classList.add('hidden');
+        displayView.classList.remove('hidden');
+      }
+    };
+
+    window.cancelCardEdit = function() {
+      if (loyaltyCard && loyaltyCard.number) {
+        window.toggleCardEditMode(false);
+      } else {
+        window.closeCardModal();
+      }
+    };
+
+    function renderSavedCardView() {
+      if (!loyaltyCard || !loyaltyCard.number) return;
+      const cleanNum = loyaltyCard.number.replace(/\s+/g, "");
+      const qrContainer = document.getElementById('qrcode-container');
+      qrContainer.innerHTML = "";
+
+      if (typeof window.QRCode !== "undefined") {
+        new window.QRCode(qrContainer, {
+          text: cleanNum,
+          width: 196,
+          height: 196,
+          colorDark: "#000000",
+          colorLight: "#FFFFFF",
+          correctLevel: window.QRCode.CorrectLevel.M
+        });
+      } else {
+        qrContainer.innerHTML = `<p class="text-xs text-red-600 font-bold">Errore caricamento QR Code. Controlla la connessione.</p>`;
+      }
+
+      document.getElementById('card-number-formatted').textContent = formatCardNumber(cleanNum);
+      document.getElementById('card-holder-display').textContent = loyaltyCard.holder || "Famiglia";
+    }
+
+    document.getElementById('loyalty-card-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const rawNumber = document.getElementById('card-number-input').value.trim().replace(/\s+/g, "");
+      const holder = document.getElementById('card-holder-input').value.trim();
+
+      if (!rawNumber) return;
+
+      loyaltyCard = {
+        number: rawNumber,
+        holder: holder || "Famiglia",
+        updatedAt: Date.now()
+      };
+
+      await saveItems();
+      renderSavedCardView();
+      window.toggleCardEditMode(false);
+    });
+
+    window.deleteLoyaltyCard = async function() {
+      if (!confirm("Vuoi rimuovere la tessera salvata?")) return;
+      loyaltyCard = null;
+      await saveItems();
+      window.closeCardModal();
     };
 
     // =========================================================================
